@@ -415,20 +415,41 @@ structure Math64Common : sig
    * returned the correct `~1.0`.  Testing the magnitude of `u` up front
    * avoids both windows and handles the infinities.
    *)
+  (* `exp__E`'s approximation is good for arguments up to `ln2/2`, so the
+   * `expm1` below may be used for `|2u| <= ln2/2`.
+   *)
+    val ln2over4 = 0.17328679513998632735
+
     fun tanh u = if u > 20.0
 	    then 1.0
 	  else if u < ~20.0
 	    then ~1.0
 	  else if u == 0.0
-	  (* `(a-b)/(a+b)` computes `0.0/2.0`, which loses the sign of a zero
-	   * argument; `tanh` is an odd function, so `tanh ~0.0` is `~0.0`.
+	  (* `tanh` is odd, so `tanh ~0.0` is `~0.0`; the quotient below would
+	   * compute `0.0/2.0` and lose the sign of a zero argument.
 	   *)
 	    then u
 	    else let
-	      val a = exp u
-	      val b = 1.0 / a
+	    (* `tanh u = expm1(2u) / (expm1(2u) + 2)`.  Neither the quotient nor
+	     * either `expm1` below cancels, whereas the textbook
+	     * `(a - 1/a)/(a + 1/a)` loses most of its significant digits as
+	     * `u` approaches zero: `a` and `1/a` both approach 1 while their
+	     * difference approaches `2u`, for a relative error of about
+	     * `eps/2|u|` -- some 4700 ulps at `u = 1e~4`.
+	     *)
+	      val au = if u < 0.0 then ~u else u
+	      val x = au + au
+	      val t = if au <= ln2over4
+		  (* `exp x = scalb(1 + z + exp__E(z, c), k)`, and for an `x` this
+		   * small the argument reduction is the identity (`k = 0`, `z = x`
+		   * and `c = 0`), which leaves `x + exp__E(x, 0)` as `expm1 x`.
+		   *)
+		    then x + exp__E(x, 0.0)
+		  (* here `exp x >= sqrt 2`, so this subtraction is harmless *)
+		    else exp x - 1.0
+	      val r = t / (t + 2.0)
 	      in
-		(a-b) / (a+b)
+		if u < 0.0 then ~r else r
 	      end
 
   end

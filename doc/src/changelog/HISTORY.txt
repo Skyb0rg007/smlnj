@@ -110,6 +110,20 @@ Here is an update to the entry
 //--------------------------------------------------------------------
 [2026-10-06]::
 +
+Improved the accuracy of `Math.tanh`, which was computed as
+`(a - 1/a) / (a + 1/a)` for `a = exp u`.  Both `a` and `1/a` approach 1 as
+`u` approaches zero while their difference approaches `2u`, so the
+subtraction lost most of the significant digits of small arguments: the
+relative error was about `eps/2|u|`, some 4700 ulps at `u = 1e~4`.  It is
+now computed as `expm1(2u) / (expm1(2u) + 2)`, which has no cancellation.
+Measured against the system `tanh` over about 4 million arguments, the
+worst error drops from 4726 ulps to 3.
++
+owner:github.com/Skyb0rg007[Skye Soss]
+
+//--------------------------------------------------------------------
+[2026-10-06]::
++
 Fixed the conversion of real literals whose value is subnormal.  The
 compiler shifted the significand onto the subnormal grid with
 `IntInf.~>>`, which truncates instead of rounding to nearest, and used a
