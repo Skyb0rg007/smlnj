@@ -99,6 +99,11 @@ functor RealToBitsFn (FP : IEEE_FLOAT_PARAMS) : REAL_TO_BITS =
     val maxExp = Word.toIntX(Word.<<(0w1, W.fromInt(expWidth-1)) - 0w1)
     val minExp = 1 - maxExp
 
+  (* the exponent of the least-significant bit of a subnormal; i.e., the
+   * smallest positive subnormal is 2^minSubnormalExp
+   *)
+    val minSubnormalExp = minExp - (FP.significant - 1)
+
     val bias = FP.bias (* biased exponents range from 1<=exp<maxExp *)
 
   (* check for consistency; assume that 16-bit floats are the smallest *)
@@ -357,6 +362,43 @@ functor RealToBitsFn (FP : IEEE_FLOAT_PARAMS) : REAL_TO_BITS =
             W8A.toVector bytes
           end
 
+  (* The fraction-field value that denotes the smallest normal number. *)
+    val minNormalFrac = IntInf.<<(1, Word.fromInt(FP.significant - 1))
+
+  (* Round the float `frac * 2^exp`, which is too small to be a normal number,
+   * onto the subnormal grid (the multiples of `2^minSubnormalExp`), to nearest
+   * with ties to even as IEEE 754 requires.
+   *
+   * The previous code computed this as `IntInf.~>>(frac, minExp - exp)`, which
+   * was wrong twice over: `~>>` truncates rather than rounds, and the shift
+   * amount is only correct when `frac` happens to occupy exactly
+   * `FP.significant` bits (`round` yields either that or one more).
+   *
+   * It is applied to the full-precision `flt` rather than to a value already
+   * rounded to the width of a normal significand, since rounding twice can
+   * land an ulp away from the correctly rounded result.
+   *
+   * The result may come out equal to `minNormalFrac` when the rounding carries
+   * all the way up, which denotes the smallest normal number rather than a
+   * subnormal one.
+   *)
+    fun subnormalFrac {frac, exp} = let
+          val sh = minSubnormalExp - exp
+          in
+            if sh <= 0
+              then IntInf.<<(frac, Word.fromInt(~sh))
+              else let
+                val shw = Word.fromInt sh
+                val q = IntInf.~>>(frac, shw)
+                val rem = frac - IntInf.<<(q, shw)
+                val half = IntInf.<<(1, shw - 0w1)
+                in
+                  if (rem > half) orelse ((rem = half) andalso (q mod 2 <> 0))
+                    then q + 1
+                    else q
+                end
+          end
+
     val specialExp = Word.<<(0w1, Word.fromInt expWidth) - 0w1
 
     fun zero isNeg = pack(isNeg, 0w0, 0)
@@ -392,18 +434,16 @@ functor RealToBitsFn (FP : IEEE_FLOAT_PARAMS) : REAL_TO_BITS =
                 val flt = raiseToPower (round({frac=frac_10, exp=0}, precision), exp_10)
                 val {frac, exp} = round(flt, FP.significant+1)
               (* adjust exp for size of fraction *)
-                val exp = exp + numBitsForInt frac - 1
+                val mexp = exp + numBitsForInt frac - 1
                 in
-                  if (exp < minExp)
-                    then let
-                      val diff = Word.fromInt(minExp - exp)
-                      val frac = IntInf.~>>(frac, diff)
-                      in
-                        if frac > 0
-                          then IEEEReal.SUBNORMAL
-                          else IEEEReal.ZERO
-                      end
-                  else if (maxExp < exp)
+                  if (mexp < minExp)
+                    then (case subnormalFrac flt
+                       of 0 => IEEEReal.ZERO
+                        | f => if f < minNormalFrac
+                            then IEEEReal.SUBNORMAL
+                            else IEEEReal.NORMAL
+                      (* end case *))
+                  else if (maxExp < mexp)
                     then IEEEReal.INF
                     else IEEEReal.NORMAL
                 end
@@ -435,22 +475,25 @@ functor RealToBitsFn (FP : IEEE_FLOAT_PARAMS) : REAL_TO_BITS =
                       end
               (* convert to base 2 *)
                 val flt = raiseToPower (round({frac=frac_10, exp=0}, precision), exp_10)
+              (* NOTE: `round` yields `n-1` significant bits, so this asks for
+               * exactly the width of a normal significand.
+               *)
                 val {frac, exp} = round(flt, FP.significant+1)
               (* adjust exp for size of fraction *)
-                val exp = exp + numBitsForInt frac - 1
+                val mexp = exp + numBitsForInt frac - 1
                 in
-                  if (exp < minExp)
-                    then let
-                      val diff = Word.fromInt(minExp - exp)
-                      val frac = IntInf.~>>(frac, diff)
-                      in
-                        if frac > 0
-                          then (packSpecial (isNeg, 0w0, frac), IEEEReal.SUBNORMAL)
-                          else (zero isNeg, IEEEReal.ZERO)
-                      end
-                  else if (maxExp < exp)
+                  if (mexp < minExp)
+                    then (case subnormalFrac flt
+                       of 0 => (zero isNeg, IEEEReal.ZERO)
+                        | f => if f < minNormalFrac
+                            then (packSpecial (isNeg, 0w0, f), IEEEReal.SUBNORMAL)
+                          (* the rounding carried up out of the subnormal range *)
+                            else (pack (isNeg, W.fromInt(minExp + maxExp), minNormalFrac),
+                                  IEEEReal.NORMAL)
+                      (* end case *))
+                  else if (maxExp < mexp)
                     then raise Overflow
-                    else (pack (isNeg, W.fromInt(exp + maxExp), frac), IEEEReal.NORMAL)
+                    else (pack (isNeg, W.fromInt(mexp + maxExp), frac), IEEEReal.NORMAL)
                 end
           (* end case *))
 

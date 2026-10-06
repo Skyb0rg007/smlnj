@@ -110,6 +110,22 @@ Here is an update to the entry
 //--------------------------------------------------------------------
 [2026-10-06]::
 +
+Fixed the conversion of real literals whose value is subnormal.  The
+compiler shifted the significand onto the subnormal grid with
+`IntInf.~>>`, which truncates instead of rounding to nearest, and used a
+shift amount that was only correct when the significand happened to occupy
+exactly as many bits as a normal one.  Literals such as
+`4.9406564584124654E~324` were therefore off by a factor of two, and
+values between half of the smallest subnormal and the smallest subnormal
+were flushed to zero (with a spurious "literal is too small" warning)
+rather than rounded up.  Over 413 literals checked against `strtod`, 58
+subnormal conversions were wrong and are now all correct.
++
+owner:github.com/Skyb0rg007[Skye Soss]
+
+//--------------------------------------------------------------------
+[2026-10-06]::
++
 Removed a leftover unconditional `SayDebug` call from the `select`-based
 implementation of `ML_Poll`, which printed a line of debugging output for
 every descriptor on every `OS.IO.poll` call on Linux and macOS.
