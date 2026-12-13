@@ -1,0 +1,34 @@
+From 2a15f362f0e8ea3d31aa555e85c555e5c3d4767d Mon Sep 17 00:00:00 2001
+From: Skye Soss <skye@soss.website>
+Date: Wed, 26 Aug 2026 18:01:03 -0500
+Subject: [PATCH 14/27] Fix EditDistance.distance using the wrong row stride in
+ its DP array
+
+The array is sized (na+1)*(nb+1) (rows of width nb+1), but get/set
+indexed with stride nb, so cell (i, nb) aliased (i+1, 0). This corrupted
+the DP table and made distance() both wrong and asymmetric (e.g.
+distance("a","abcdefgh") <> distance("abcdefgh","a")).
+
+Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
+---
+ smlnj-lib/Util/edit-distance.sml | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/smlnj-lib/Util/edit-distance.sml b/smlnj-lib/Util/edit-distance.sml
+index b6030cdc..fdb00ca8 100644
+--- a/smlnj-lib/Util/edit-distance.sml
++++ b/smlnj-lib/Util/edit-distance.sml
+@@ -39,8 +39,8 @@ structure EditDistance : sig
+           val nb = size b
+           (* [0..na]x[0..nb] array of costs *)
+           val d = Array.array((na+1)*(nb+1), ~1)
+-          fun get (i, j) = arraySub(d, i*nb + j)
+-          fun set (i, j, k) = arrayUpdate(d, i*nb + j, k)
++          fun get (i, j) = arraySub(d, i*(nb+1) + j)
++          fun set (i, j, k) = arrayUpdate(d, i*(nb+1) + j, k)
+           (* compute min cost for position [i,j], where `cost` is the cost
+            * of replacement at position [i,j].  Transposition cost is handled
+            * separately.
+-- 
+2.55.0
+

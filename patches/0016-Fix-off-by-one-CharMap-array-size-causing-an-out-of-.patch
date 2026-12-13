@@ -1,0 +1,33 @@
+From a6c9e9f1755119adb7bc04c0aa839a62d29d2d02 Mon Sep 17 00:00:00 2001
+From: Skye Soss <skye@soss.website>
+Date: Wed, 26 Aug 2026 18:01:03 -0500
+Subject: [PATCH 16/27] Fix off-by-one CharMap array size causing an
+ out-of-bounds Unsafe.Array.sub
+
+Char.maxOrd (255) is the largest valid character ordinal, so the backing
+array needs Char.maxOrd + 1 (256) slots for indices 0..255; as written it
+had only 255 slots (0..254). mapChr/mapStrChr read via Unsafe.Array.sub,
+so looking up chr 255 read past the end of the array, corrupting the
+interactive top level instead of returning the default value.
+
+Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
+---
+ smlnj-lib/Util/char-map.sml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/smlnj-lib/Util/char-map.sml b/smlnj-lib/Util/char-map.sml
+index eab4c945..fb5749b7 100644
+--- a/smlnj-lib/Util/char-map.sml
++++ b/smlnj-lib/Util/char-map.sml
+@@ -23,7 +23,7 @@ structure CharMap :> CHAR_MAP =
+    *)
+     fun mkCharMap {default, bindings} = let
+ 	(* this array maps characters to indices in the valMap *)
+-	  val arr = Array.array (Char.maxOrd, default)
++	  val arr = Array.array (Char.maxOrd + 1, default)
+ 	  fun doBinding (s, v) =
+ 		CharVector.app (fn c => update(arr, Char.ord c, v)) s
+ 	  in
+-- 
+2.55.0
+

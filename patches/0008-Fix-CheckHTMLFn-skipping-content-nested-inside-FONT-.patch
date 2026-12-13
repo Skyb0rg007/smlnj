@@ -1,0 +1,39 @@
+From d2fe0482d042775e06f6698523a23765e4665be9 Mon Sep 17 00:00:00 2001
+From: Skye Soss <skye@soss.website>
+Date: Wed, 26 Aug 2026 13:19:18 -0500
+Subject: [PATCH 08/27] Fix CheckHTMLFn skipping content nested inside
+ FONT/BASEFONT elements
+
+checkText's FONT and BASEFONT cases bound `content` but never recursed
+into it (unlike every other text-wrapping constructor -- BIG, SMALL, SUB,
+SUP, A, APPLET, ...), so exclusion violations nested inside a FONT or
+BASEFONT element (e.g. an INPUT outside a FORM, IMG inside PRE) went
+completely unreported.
+---
+ smlnj-lib/HTML/check-html-fn.sml | 10 ++++++----
+ 1 file changed, 6 insertions(+), 4 deletions(-)
+
+diff --git a/smlnj-lib/HTML/check-html-fn.sml b/smlnj-lib/HTML/check-html-fn.sml
+index 2968d627..bb847ca7 100644
+--- a/smlnj-lib/HTML/check-html-fn.sml
++++ b/smlnj-lib/HTML/check-html-fn.sml
+@@ -173,10 +173,12 @@ functor CheckHTMLFn (Err : HTML_ERROR) : sig
+ 			    } content
+ 			| (HTML.PARAM _) =>
+ 			    if inApplet then error ("param", "applet") else ()
+-			| (HTML.FONT{content, ...}) =>
+-			    if inPre then error("FONT", "PRE") else ()
+-			| (HTML.BASEFONT{content, ...}) =>
+-			    if inPre then error("BASEFONT", "PRE") else ()
++			| (HTML.FONT{content, ...}) => (
++			    if inPre then error("FONT", "PRE") else ();
++			    chk content)
++			| (HTML.BASEFONT{content, ...}) => (
++			    if inPre then error("BASEFONT", "PRE") else ();
++			    chk content)
+ 			| (HTML.BR _) => ()
+ 			| (HTML.MAP _) => ()
+ 			| (HTML.INPUT{ty, name, value, ...}) => (
+-- 
+2.55.0
+

@@ -1,0 +1,42 @@
+From c9e35885f880fd12300ad5b59cfa2b6f62957084 Mon Sep 17 00:00:00 2001
+From: Skye Soss <skye@soss.website>
+Date: Wed, 26 Aug 2026 18:01:03 -0500
+Subject: [PATCH 15/27] Fix UTF8.map never applying its function and
+ UTF8.exists inverting its base case
+
+- map's inner loop re-encoded each decoded wide char unchanged instead of
+  passing it through f first, making UTF8.map f s always equal s.
+- exists's end-of-string base case returned true instead of false, making
+  UTF8.exists always return true regardless of the predicate (unless a
+  decode error occurred first).
+
+Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
+---
+ smlnj-lib/Util/utf8.sml | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/smlnj-lib/Util/utf8.sml b/smlnj-lib/Util/utf8.sml
+index b47d385e..519c71dd 100644
+--- a/smlnj-lib/Util/utf8.sml
++++ b/smlnj-lib/Util/utf8.sml
+@@ -278,7 +278,7 @@ structure UTF8 :> UTF8 =
+     fun map f s = let
+ 	  fun mapf (ss, chrs) = (case getWCFromSubstring ss
+ 		 of NONE => String.implodeRev chrs
+-		  | SOME(wc, ss) => mapf (ss, List.revAppend(encode'(wc, []), chrs))
++		  | SOME(wc, ss) => mapf (ss, List.revAppend(encode'(f wc, []), chrs))
+ 		(* end case *))
+ 	  in
+ 	    mapf (SS.full s, [])
+@@ -314,7 +314,7 @@ structure UTF8 :> UTF8 =
+ 
+     fun exists pred s = let
+ 	  fun existsf ss = (case getWCFromSubstring ss
+-		 of NONE => true
++		 of NONE => false
+ 		  | SOME(wc, ss) => pred wc orelse existsf ss
+ 		(* end case *))
+ 	  in
+-- 
+2.55.0
+

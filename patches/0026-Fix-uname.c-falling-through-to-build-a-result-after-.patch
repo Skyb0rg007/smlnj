@@ -1,0 +1,33 @@
+From 3be86185c7a4fe058ea5ae6993e3bf366984c21e Mon Sep 17 00:00:00 2001
+From: Skye Soss <skye@soss.website>
+Date: Wed, 26 Aug 2026 23:44:47 -0500
+Subject: [PATCH 26/27] Fix uname.c falling through to build a result after
+ RAISE_SYSERR
+
+_ml_P_ProcEnv_uname called RAISE_SYSERR(msp, sts) on failure but never
+returned its result, so execution fell through and built/returned a
+names list from the (unspecified-on-failure) utsname buffer instead of
+raising SysErr. Every other call site in the runtime uses
+`return RAISE_SYSERR(...)`; this one was missing the return.
+
+Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
+---
+ runtime/c-libs/posix-procenv/uname.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/runtime/c-libs/posix-procenv/uname.c b/runtime/c-libs/posix-procenv/uname.c
+index d7a3370c..acb76188 100644
+--- a/runtime/c-libs/posix-procenv/uname.c
++++ b/runtime/c-libs/posix-procenv/uname.c
+@@ -25,7 +25,7 @@ ml_val_t _ml_P_ProcEnv_uname (ml_state_t *msp, ml_val_t arg)
+     sts = uname (&name);
+ 
+     if (sts == -1)
+-	RAISE_SYSERR(msp, sts);
++	return RAISE_SYSERR(msp, sts);
+ 
+ /** NOTE: we should do something about possible GC!!! **/
+ 
+-- 
+2.55.0
+

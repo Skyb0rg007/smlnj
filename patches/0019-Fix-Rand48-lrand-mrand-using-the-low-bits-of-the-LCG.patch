@@ -1,0 +1,51 @@
+From d3dfad807c9ab96b5ee265bf66f4c16bd056bf21 Mon Sep 17 00:00:00 2001
+From: Skye Soss <skye@soss.website>
+Date: Wed, 26 Aug 2026 18:01:17 -0500
+Subject: [PATCH 19/27] Fix Rand48 lrand/mrand using the low bits of the LCG
+ state instead of the high bits
+
+Real lrand48/mrand48 return next() >> 17 / next() >> 16 (the high-order
+bits). This implementation masked the LOW 31/32 bits instead. The
+multiplier and increment in a linear congruential generator are both
+odd, so the low bits of the state have drastically shorter periods --
+bit 0 alone flips every single step, deterministically. Fixed to shift
+right instead of masking; the now-unused mask31/mask32 constants were
+removed.
+
+Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
+---
+ smlnj-lib/Util/rand48.sml | 8 ++------
+ 1 file changed, 2 insertions(+), 6 deletions(-)
+
+diff --git a/smlnj-lib/Util/rand48.sml b/smlnj-lib/Util/rand48.sml
+index cdbbbc85..9359e2f8 100644
+--- a/smlnj-lib/Util/rand48.sml
++++ b/smlnj-lib/Util/rand48.sml
+@@ -32,10 +32,6 @@ structure Rand48 : RAND48 =
+ 
+     (* mask low 48 bits *)
+     val mask48 = W64.<<(0w1, 0w48) - 0w1
+-    (* mask low 32 bits *)
+-    val mask32 = W64.<<(0w1, 0w32) - 0w1
+-    (* mask low 31 bits *)
+-    val mask31 = W64.<<(0w1, 0w31) - 0w1
+ 
+     (* IEEE exponent bias *)
+     val ieeeExpBias = Word64.<<(0wx3ff, 0w52)
+@@ -70,11 +66,11 @@ structure Rand48 : RAND48 =
+ 
+     fun drand () = mkReal (randStep buffer)
+ 
+-    fun lrand () = Word.fromLarge (W64.toLarge(W64.andb(randStep buffer, mask31)))
++    fun lrand () = Word.fromLarge (W64.toLarge(W64.>>(randStep buffer, 0w17)))
+ 
+     (* returns a random signed 32-bit number (i.e., in the range -2^31..2^31-1) *)
+     fun mrand () = let
+-          val w = W64.andb(randStep buffer, mask32)
++          val w = W64.>>(randStep buffer, 0w16)
+           in
+             W64.toIntX(W64.~>>(W64.<<(w, 0w32), 0w32))
+           end
+-- 
+2.55.0
+

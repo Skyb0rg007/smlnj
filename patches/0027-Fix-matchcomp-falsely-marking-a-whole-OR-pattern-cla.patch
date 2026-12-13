@@ -1,0 +1,84 @@
+From a5ec1435784314c639a8faab804d60c0e52a17bc Mon Sep 17 00:00:00 2001
+From: Skye Soss <skye@soss.website>
+Date: Thu, 27 Aug 2026 10:58:33 -0500
+Subject: [PATCH 27/27] Fix matchcomp falsely marking a whole OR-pattern clause
+ as redundant
+
+matchComp computed unusedOriginalRules as RS.map (#3 o ruleMap)
+unusedRules, projecting the set of unreachable OR-expanded sub-rules
+straight onto original (pre-expansion) rule numbers. Since an
+OR-pattern clause like `(2 | 3) => ...` expands into multiple sub-rules
+sharing one original ruleno, this added that ruleno to the "unused" set
+whenever ANY one alternative was dead -- even when other alternatives
+of the same clause were still reachable. matchprint.sml then marked the
+whole clause with "-->", misreporting a live clause as entirely dead
+code.
+
+Fixed by grouping expanded rulenos by their original ruleno and only
+flagging an original ruleno as unused when its entire group of
+alternatives is a subset of unusedRules. Confirmed via
+`(1|2) => "a" | (2|3) => "b" | _ => "c"`: the "2" alternative of clause
+2 is genuinely dead (shadowed by clause 1), but clause 2 still fires
+for x = 3, so it's no longer marked "-->". A control case (a fully
+redundant clause after an earlier OR-pattern clause) and a new check
+(both alternatives of an OR-clause dead) confirm wholly-redundant
+clauses are still correctly flagged.
+
+Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
+---
+ compiler/Elaborator/matchcomp/matchcomp.sml | 30 ++++++++++++++++++---
+ 1 file changed, 26 insertions(+), 4 deletions(-)
+
+diff --git a/compiler/Elaborator/matchcomp/matchcomp.sml b/compiler/Elaborator/matchcomp/matchcomp.sml
+index cbcbb924..6f32e6e1 100644
+--- a/compiler/Elaborator/matchcomp/matchcomp.sml
++++ b/compiler/Elaborator/matchcomp/matchcomp.sml
+@@ -147,11 +147,29 @@ let fun timeIt x = TimeIt.timeIt (!MCC.mcstats) x
+     val _ = MCPrint.debugPrint printDectree ("** matchComp: dectree = ", MCPrint.ppDectree, dectree)
+ 
+     (* checking exhaustiveness and redundancy of rules *)
+-    (* It may be that there are unused _ramified_ rules, but all original rules are used!? Example? *)
+     val SOME{rulesUsed, numFAIL, ...} = !ST.dectreeStats
+     val unusedRules : ruleset = RS.difference (allRules, rulesUsed)  (* expanded rules *)
+-    val unusedOriginalRules : ruleset = RS.map (#3 o ruleMap) unusedRules
+-        (* unusedRules translated back to corresponding original rule numbers. WRONG??? *)
++
++    (* An original (pre-expansion) rule is only genuinely redundant when
++     * ALL of its OR-expanded alternatives are unused; if some alternative
++     * is still reachable, the clause as a whole is not dead code, even
++     * though one of its OR-pattern arms may be. Group the expanded
++     * rulenos by their originating rule, then keep only those original
++     * rulenos whose entire group of alternatives is unused. *)
++    val expandedByOriginal : ruleset IntListMap.map =
++	RS.foldl
++	  (fn (r, m) =>
++	      let val orr = #3 (ruleMap r)
++	      in IntListMap.insertWith RS.union (m, orr, RS.singleton r)
++	      end)
++	  IntListMap.empty allRules
++    val unusedOriginalRules : ruleset =
++	IntListMap.foldli
++	  (fn (orr, expanded, acc) =>
++	      if RS.isSubset (expanded, unusedRules)
++	      then RS.add (acc, orr)
++	      else acc)
++	  RS.empty expandedByOriginal
+     val redundant = not (RS.isEmpty unusedRules)
+     val nonexhaustive = numFAIL > 0  (* any FAIL nodes => nonexhaustive rules *)
+ 
+@@ -174,7 +192,11 @@ let fun timeIt x = TimeIt.timeIt (!MCC.mcstats) x
+ 				    
+     val _ = if !stats then ST.reportStats () else ()
+ 
+-    (* rudundant <=> not (null unusedOriginalRules) <=> not (null unusedExpandedRules) *)
++    (* NOTE: redundant can be true while unusedOriginalRules is empty: that
++     * happens when every unused expanded rule belongs to an OR-pattern
++     * clause that also has a used alternative, so no single original rule
++     * is wholly dead even though the match as a whole has unreachable
++     * cases. *)
+  in (fullExp, rootVar, RS.toList unusedOriginalRules, redundant, nonexhaustive)
+ end (* fun matchComp *)
+ 
+-- 
+2.55.0
+

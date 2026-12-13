@@ -1,0 +1,106 @@
+From f9f38bbbb98e5ee56664d84263e175c844ebb9c3 Mon Sep 17 00:00:00 2001
+From: Skye Soss <skye@soss.website>
+Date: Wed, 26 Aug 2026 13:02:17 -0500
+Subject: [PATCH 04/27] Reject malformed JSON numbers with leading zeros or
+ empty fractional parts
+
+RFC 8259 requires a leading-zero digit to be followed only by '.'/'e'/'E'
+or a delimiter (never another digit), and requires at least one digit
+after a decimal point. Both json-parser.sml (DOM parser) and the
+duplicated scanNumber logic in json-stream-parser.sml (SAX parser)
+silently accepted "01"/"007" (leaving the extra digits unconsumed in the
+source) and "1."/"1.e5"/"-1." instead of raising a parse error.
+---
+ smlnj-lib/JSON/json-parser.sml        | 25 ++++++++++++++++++++++---
+ smlnj-lib/JSON/json-stream-parser.sml | 25 ++++++++++++++++++++++---
+ 2 files changed, 44 insertions(+), 6 deletions(-)
+
+diff --git a/smlnj-lib/JSON/json-parser.sml b/smlnj-lib/JSON/json-parser.sml
+index 6cb77296..035cd8b0 100644
+--- a/smlnj-lib/JSON/json-parser.sml
++++ b/smlnj-lib/JSON/json-parser.sml
+@@ -525,9 +525,18 @@ structure JSONParser :> sig
+                               | (#"7", src) => scanF (src, 7::fDigits)
+                               | (#"8", src) => scanF (src, 8::fDigits)
+                               | (#"9", src) => scanF (src, 9::fDigits)
+-                              | (#"e", src) => scanExp (src, wDigits, fDigits)
+-                              | (#"E", src) => scanExp (src, wDigits, fDigits)
+-                              | _ => mkFloat (isNeg, wDigits, fDigits, 0, src)
++                              | (#"e", src) =>
++                                  if null fDigits
++                                    then error' (src, InvalidNumber)
++                                    else scanExp (src, wDigits, fDigits)
++                              | (#"E", src) =>
++                                  if null fDigits
++                                    then error' (src, InvalidNumber)
++                                    else scanExp (src, wDigits, fDigits)
++                              | _ =>
++                                  if null fDigits
++                                    then error' (src, InvalidNumber)
++                                    else mkFloat (isNeg, wDigits, fDigits, 0, src)
+                             (* end case *))
+                       in
+                         scanF (src, [])
+@@ -576,6 +585,16 @@ structure JSONParser :> sig
+                        of (#".", src) => scanFrac(src, [])
+                         | (#"e", src) => scanExp(src, [], [])
+                         | (#"E", src) => scanExp(src, [], [])
++                        | (#"0", _) => error' (src, InvalidNumber)
++                        | (#"1", _) => error' (src, InvalidNumber)
++                        | (#"2", _) => error' (src, InvalidNumber)
++                        | (#"3", _) => error' (src, InvalidNumber)
++                        | (#"4", _) => error' (src, InvalidNumber)
++                        | (#"5", _) => error' (src, InvalidNumber)
++                        | (#"6", _) => error' (src, InvalidNumber)
++                        | (#"7", _) => error' (src, InvalidNumber)
++                        | (#"8", _) => error' (src, InvalidNumber)
++                        | (#"9", _) => error' (src, InvalidNumber)
+                         | _ => (JSON.INT 0, src)
+                       (* end case *))
+                     else scanWhole (src, [firstDigit])
+diff --git a/smlnj-lib/JSON/json-stream-parser.sml b/smlnj-lib/JSON/json-stream-parser.sml
+index 76ed6019..67029914 100644
+--- a/smlnj-lib/JSON/json-stream-parser.sml
++++ b/smlnj-lib/JSON/json-stream-parser.sml
+@@ -560,9 +560,18 @@ structure JSONStreamParser :> sig
+                               | (#"7", src) => scanF (src, 7::fDigits)
+                               | (#"8", src) => scanF (src, 8::fDigits)
+                               | (#"9", src) => scanF (src, 9::fDigits)
+-                              | (#"e", src) => scanExp (src, wDigits, fDigits)
+-                              | (#"E", src) => scanExp (src, wDigits, fDigits)
+-                              | _ => mkFloat (isNeg, wDigits, fDigits, 0, src)
++                              | (#"e", src) =>
++                                  if null fDigits
++                                    then error' (ctx, startSrc, InvalidNumber)
++                                    else scanExp (src, wDigits, fDigits)
++                              | (#"E", src) =>
++                                  if null fDigits
++                                    then error' (ctx, startSrc, InvalidNumber)
++                                    else scanExp (src, wDigits, fDigits)
++                              | _ =>
++                                  if null fDigits
++                                    then error' (ctx, startSrc, InvalidNumber)
++                                    else mkFloat (isNeg, wDigits, fDigits, 0, src)
+                             (* end case *))
+                       in
+                         scanF (src, [])
+@@ -611,6 +620,16 @@ structure JSONStreamParser :> sig
+                        of (#".", src) => scanFrac(src, [])
+                         | (#"e", src) => scanExp(src, [], [])
+                         | (#"E", src) => scanExp(src, [], [])
++                        | (#"0", _) => error' (ctx, startSrc, InvalidNumber)
++                        | (#"1", _) => error' (ctx, startSrc, InvalidNumber)
++                        | (#"2", _) => error' (ctx, startSrc, InvalidNumber)
++                        | (#"3", _) => error' (ctx, startSrc, InvalidNumber)
++                        | (#"4", _) => error' (ctx, startSrc, InvalidNumber)
++                        | (#"5", _) => error' (ctx, startSrc, InvalidNumber)
++                        | (#"6", _) => error' (ctx, startSrc, InvalidNumber)
++                        | (#"7", _) => error' (ctx, startSrc, InvalidNumber)
++                        | (#"8", _) => error' (ctx, startSrc, InvalidNumber)
++                        | (#"9", _) => error' (ctx, startSrc, InvalidNumber)
+                         | _ => (#integer cb (ctx, 0), startSrc)
+                       (* end case *))
+                     else scanWhole (startSrc, 1, [first])
+-- 
+2.55.0
+

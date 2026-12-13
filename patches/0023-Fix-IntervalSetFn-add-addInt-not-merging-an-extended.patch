@@ -1,0 +1,55 @@
+From 3e422b66621895482d97f2c1ca98e1cc768f55ec Mon Sep 17 00:00:00 2001
+From: Skye Soss <skye@soss.website>
+Date: Wed, 26 Aug 2026 18:01:17 -0500
+Subject: [PATCH 23/27] Fix IntervalSetFn add/addInt not merging an extended
+ interval with what follows
+
+When a new point/interval was adjacent to the end of an existing
+interval, add/addInt extended it (x,y) -> (x,a) and consed the result
+directly in front of the remaining interval list `r`, without checking
+whether the new upper bound now touches or overlaps r's head -- breaking
+the "disjoint, non-adjacent intervals" invariant and producing duplicate
+points in toList. Fixed by re-inserting the extended interval so it
+recursively merges with `r`, matching the pattern the EQUAL branch
+already used correctly.
+
+Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
+---
+ smlnj-lib/Util/interval-set-fn.sml | 14 ++++++++++++--
+ 1 file changed, 12 insertions(+), 2 deletions(-)
+
+diff --git a/smlnj-lib/Util/interval-set-fn.sml b/smlnj-lib/Util/interval-set-fn.sml
+index 6a469b2f..3e62f4bb 100644
+--- a/smlnj-lib/Util/interval-set-fn.sml
++++ b/smlnj-lib/Util/interval-set-fn.sml
+@@ -50,7 +50,11 @@ functor IntervalSetFn (D : INTERVAL_DOMAIN) : INTERVAL_SET =
+ 		  | EQUAL => (a, y)::r
+ 		  | GREATER => (case D.compare(a, y)
+ 		       of GREATER => if (D.isSucc(y, a))
+-			    then (x, b) :: r
++			    (* (a,b) is adjacent to (x,y); re-insert the
++			     * combined (x,b) so that it also merges with
++			     * whatever in `r` it may now touch, instead of
++			     * just consing it in front of `r` unmerged. *)
++			    then ins(x, b, r)
+ 			    else (x, y) :: ins(a, b, r)
+ 			| EQUAL => ins(x, b, r)
+ 			| LESS => (case D.compare(b, y)
+@@ -76,7 +80,13 @@ functor IntervalSetFn (D : INTERVAL_DOMAIN) : INTERVAL_SET =
+ 		  | EQUAL => (a, y)::r
+ 		  | GREATER => (case D.compare(a, y)
+ 		       of GREATER => if (D.isSucc(y, a))
+-			    then (x, a) :: r
++			    (* a is adjacent to (x,y); re-insert a so that
++			     * the combined interval also merges with
++			     * whatever in `r` it may now touch, instead of
++			     * just consing (x,a) in front of `r` unmerged. *)
++			    then (case ins(a, r)
++			       of (_, y')::r' => (x, y')::r'
++				| [] => raise Fail "impossible")
+ 			    else (x, y) :: ins(a, r)
+ 			| _ => (x, y)::r
+ 		      (* end case *))
+-- 
+2.55.0
+

@@ -1,0 +1,33 @@
+From e509f21b8b5bcb6bb4d591d85b65b34134192898 Mon Sep 17 00:00:00 2001
+From: Skye Soss <skye@soss.website>
+Date: Wed, 26 Aug 2026 13:22:53 -0500
+Subject: [PATCH 11/27] Fix Reactive machine spuriously terminating before its
+ first real instant
+
+The machine constructor initialized `now = ref 0`, but a never-touched
+signal also has state 0 (see newSignal/resetSig), and `presence` checks
+`now = ts` first. Since ~0 = 0 for int, at now=0 that check is trivially
+true for every never-emitted signal, so an await on any signal fired
+immediately if a machine was run before ever being reset. resetMachine
+already used `now := 2` for exactly this reason; the constructor now
+matches it.
+---
+ smlnj-lib/Reactive/reactive.sml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/smlnj-lib/Reactive/reactive.sml b/smlnj-lib/Reactive/reactive.sml
+index f34985e3..1b26721f 100644
+--- a/smlnj-lib/Reactive/reactive.sml
++++ b/smlnj-lib/Reactive/reactive.sml
+@@ -80,7 +80,7 @@ structure Reactive : REACTIVE =
+ 	  val body' = trans (body, initialEnv)
+ 	  in
+ 	    M.M{
+-		now = ref 0,
++		now = ref 2,
+ 		moveFlg = ref false,
+ 		endOfInstant = ref false,
+ 		prog = body',
+-- 
+2.55.0
+

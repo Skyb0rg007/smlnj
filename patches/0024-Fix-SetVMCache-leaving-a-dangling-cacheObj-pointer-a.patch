@@ -1,0 +1,35 @@
+From d9cfb1d063c7ec75dbf8beb12242f9b89650ef12 Mon Sep 17 00:00:00 2001
+From: Skye Soss <skye@soss.website>
+Date: Wed, 26 Aug 2026 23:16:47 -0500
+Subject: [PATCH 24/27] Fix SetVMCache leaving a dangling cacheObj pointer
+ after freeing it
+
+Lowering the VM-cache level freed heap->gen[i]->cacheObj via
+MEM_FreeMemObj but never reset the pointer to NIL. NewGeneration later
+checks cacheObj != NIL to decide whether to recycle it, so it would
+find and reuse a stale pointer to already-unmapped memory, corrupting
+the heap on the next write. Reproduced a reliable SIGSEGV via
+Unsafe.CInterface.c_function "SMLNJ-RunT" "gcControl" with
+"SetVMCache"; confirmed fixed after rebuilding and relinking the
+runtime.
+
+Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
+---
+ runtime/c-libs/smlnj-runtime/gc-ctl.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/runtime/c-libs/smlnj-runtime/gc-ctl.c b/runtime/c-libs/smlnj-runtime/gc-ctl.c
+index 6994da32..585b58fc 100644
+--- a/runtime/c-libs/smlnj-runtime/gc-ctl.c
++++ b/runtime/c-libs/smlnj-runtime/gc-ctl.c
+@@ -103,6 +103,7 @@ PVT void SetVMCache (ml_state_t *msp, ml_val_t arg)
+ 	int i;
+ 	for (i = level;  i < heap->cacheGen;  i++) {
+ 	    MEM_FreeMemObj (heap->gen[i]->cacheObj);
++	    heap->gen[i]->cacheObj = NIL(mem_obj_t *);
+         }
+     }
+ 
+-- 
+2.55.0
+

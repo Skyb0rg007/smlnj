@@ -1,0 +1,33 @@
+From b4f37ce90d4d91137579b918aa27b1f73661072b Mon Sep 17 00:00:00 2001
+From: Skye Soss <skye@soss.website>
+Date: Wed, 26 Aug 2026 18:01:03 -0500
+Subject: [PATCH 17/27] Fix Format.LEFT/RIGHT justification being swapped
+
+LEFT used StringCvt.padLeft (pads on the left, i.e. right-justifies) and
+RIGHT used padRight -- backwards from fmt-fields.sml's own documented
+"left justify"/"right justify" semantics. RIGHT happened to still look
+correct because doField itself already right-pads internally via the
+Wid w it's given, making the outer padRight a no-op; LEFT had no such
+accidental correctness.
+
+Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
+---
+ smlnj-lib/Util/format.sml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/smlnj-lib/Util/format.sml b/smlnj-lib/Util/format.sml
+index 71df44fe..007dd2d1 100644
+--- a/smlnj-lib/Util/format.sml
++++ b/smlnj-lib/Util/format.sml
+@@ -282,7 +282,7 @@ structure Format : FORMAT =
+ 			  then doRealSign false ^ "inf"
+ 			  else "nan"
+ 		    | (_, LEFT(w, arg)) =>
+-			StringCvt.padLeft #" " w (doField (flags, wid, ty, arg))
++			StringCvt.padRight #" " w (doField (flags, wid, ty, arg))
+ 		    | (_, RIGHT(w, arg)) =>
+ 			StringCvt.padRight #" " w (doField (flags, Wid w, ty, arg))
+ 		    | _ => raise BadFmtList
+-- 
+2.55.0
+

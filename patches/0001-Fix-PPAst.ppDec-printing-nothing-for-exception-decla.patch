@@ -1,0 +1,41 @@
+From 4c392813f8ed5d1a6fe113013e186f8ce7fe0d28 Mon Sep 17 00:00:00 2001
+From: Skye Soss <skye@soss.website>
+Date: Wed, 26 Aug 2026 08:37:09 -0500
+Subject: [PATCH 01/27] Fix PPAst.ppDec printing nothing for exception
+ declarations
+
+The ExceptionDec case built a (printer-function, list) pair and
+discarded it via sequencing instead of calling PU.ppvlist on it, so
+pretty-printing any `exception ...` declaration's AST silently
+produced no output at all (legal but useless SML: sequencing a
+non-unit expression). Every other ppDec' case in this file uses
+PU.ppvlist/ppClosedSequence to actually walk and print its list; this
+one just forgot to. Fixed to match the analogous ExceSpec case earlier
+in the same file, which already does this correctly for signature
+specs.
+---
+ compiler/Parse/ast/ppast.sml | 8 +++++---
+ 1 file changed, 5 insertions(+), 3 deletions(-)
+
+diff --git a/compiler/Parse/ast/ppast.sml b/compiler/Parse/ast/ppast.sml
+index 86165ec8..0f6c8178 100644
+--- a/compiler/Parse/ast/ppast.sml
++++ b/compiler/Parse/ast/ppast.sml
+@@ -811,9 +811,11 @@ and ppDec sourceOp ppstrm =
+ 	       closeBox ())
+ 	  end
+         | ppDec'(ExceptionDec ebs,d) =
+-	  (openHVBox 0;
+-	   ((fn ppstrm => fn eb => ppEb sourceOp ppstrm (eb,d-1)),ebs);
+-	   closeBox ())
++	  let fun pr ppstrm eb = ppEb sourceOp ppstrm (eb,d-1)
++	   in openHVBox 0;
++	      PU.ppvlist ppstrm ("exception ", "and ", pr, ebs);
++	      closeBox ()
++	  end
+         | ppDec'(StrDec sbs,d) =
+           let fun pr _ (sbing) = (ppStrb sourceOp ppstrm (sbing, d))
+ 		in PU.ppClosedSequence ppstrm
+-- 
+2.55.0
+

@@ -1,0 +1,39 @@
+From 14375f88450f7d7a2fe1ed5cc734f6f8295d33f7 Mon Sep 17 00:00:00 2001
+From: Skye Soss <skye@soss.website>
+Date: Wed, 26 Aug 2026 18:01:17 -0500
+Subject: [PATCH 21/27] Fix ListMapFn.all/alli returning false unconditionally
+
+The empty-list base case returned false instead of true; since every
+call's andalso-chain recursion bottoms out at that base case, all/alli
+returned false for every map and every predicate, including on the
+empty map. Every other container in this library (redblack, splay,
+binary, interval-set) already uses true as this base case.
+
+Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
+---
+ smlnj-lib/Util/list-map-fn.sml | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/smlnj-lib/Util/list-map-fn.sml b/smlnj-lib/Util/list-map-fn.sml
+index 62de987e..b2540d2e 100644
+--- a/smlnj-lib/Util/list-map-fn.sml
++++ b/smlnj-lib/Util/list-map-fn.sml
+@@ -316,13 +316,13 @@ functor ListMapFn (K : ORD_KEY) :> ORD_MAP where type Key.ord_key = K.ord_key =
+    * are checked in key order.
+    *)
+     fun all pred = let
+-	  fun all' [] = false
++	  fun all' [] = true
+ 	    | all' ((_, x)::r) = pred x andalso all' r
+ 	  in
+ 	    all'
+ 	  end
+     fun alli pred = let
+-	  fun all' [] = false
++	  fun all' [] = true
+ 	    | all' (arg::r) = pred arg andalso all' r
+ 	  in
+ 	    all'
+-- 
+2.55.0
+

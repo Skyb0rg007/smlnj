@@ -1,0 +1,32 @@
+From 8ea7b5aaf74ddf5b0d158cc5e89d0c620f8d0aeb Mon Sep 17 00:00:00 2001
+From: Skye Soss <skye@soss.website>
+Date: Wed, 26 Aug 2026 18:01:17 -0500
+Subject: [PATCH 20/27] Fix HashSetFn.filter leaving nItems stale when every
+ item is removed
+
+remove's base case (n reaches 0) returned () immediately without ever
+running the nItems := n assignment, so filtering out every item in the
+set correctly emptied the underlying buckets but left numItems/isEmpty
+reporting the old, stale count.
+
+Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
+---
+ smlnj-lib/Util/hash-set-fn.sml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/smlnj-lib/Util/hash-set-fn.sml b/smlnj-lib/Util/hash-set-fn.sml
+index db666633..55f53e3b 100644
+--- a/smlnj-lib/Util/hash-set-fn.sml
++++ b/smlnj-lib/Util/hash-set-fn.sml
+@@ -372,7 +372,7 @@ functor HashSetFn (Key : HASH_KEY) : MONO_HASH_SET =
+ 
+     fun filter pred (SET{table=ref tbl, nItems}) = let
+ 	  val len = Array.length tbl
+-	  fun remove (_, 0) = ()
++	  fun remove (_, 0) = nItems := 0
+ 	    | remove (i, n) = if (i < len)
+ 		then (case Array.sub(tbl, i)
+ 		   of NIL => remove(i+1, n)
+-- 
+2.55.0
+

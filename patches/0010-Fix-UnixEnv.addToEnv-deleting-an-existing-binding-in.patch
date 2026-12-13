@@ -1,0 +1,31 @@
+From 7c5bbea7a44d12bab2d55830712718dcf6074014 Mon Sep 17 00:00:00 2001
+From: Skye Soss <skye@soss.website>
+Date: Wed, 26 Aug 2026 13:21:52 -0500
+Subject: [PATCH 10/27] Fix UnixEnv.addToEnv deleting an existing binding
+ instead of replacing it
+
+The matched-name branch of the inner `look` returned just the remaining
+list `r`, dropping the old binding without ever splicing in `nameValue`
+-- so replacing an existing environment variable silently removed it
+instead, contradicting the documented "replacing an existing binding if
+necessary" behavior.
+---
+ smlnj-lib/Unix/unix-env.sml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/smlnj-lib/Unix/unix-env.sml b/smlnj-lib/Unix/unix-env.sml
+index b65a4dec..ddf6379d 100644
+--- a/smlnj-lib/Unix/unix-env.sml
++++ b/smlnj-lib/Unix/unix-env.sml
+@@ -67,7 +67,7 @@ structure UnixEnv : UNIX_ENV =
+ 	    | look (s::r) = let
+ 		val (n, v) = splitBinding s
+ 		in
+-		  if (n = name) then r else (s :: look r)
++		  if (n = name) then nameValue :: r else (s :: look r)
+ 		end
+ 	  in
+ 	    look env
+-- 
+2.55.0
+

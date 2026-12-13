@@ -1,0 +1,80 @@
+From 2c5ba44902c0a4667439242a68bf0ca008e36ddc Mon Sep 17 00:00:00 2001
+From: Skye Soss <skye@soss.website>
+Date: Wed, 26 Aug 2026 13:17:24 -0500
+Subject: [PATCH 06/27] Fix HTML4 parser/printer bugs: dropped head content,
+ wrong tag names, tight self-closing tags
+
+- html4-parser.sml: htmlFromParseStream hardcoded head=[] instead of using
+  the parsed headDataListOpt, silently discarding all <head> content
+  (<title>, <base>, <script>, etc.) from every parsed document.
+- html4-print.sml: prScript printed <STYLE>...</STYLE> instead of
+  <SCRIPT>...</SCRIPT>, and prHeadContent's Head_BASE case printed <TITLE>
+  instead of <BASE> -- both copy/paste errors.
+- html4-token-utils.sml: extractTag only stripped a leading "/" (for close
+  tags) but never a trailing "/" (for tight self-closing tags like
+  "<br/>"), so the "/" became part of the tag-name atom ("BR/"), which
+  matched nothing in open_map and made the parser silently drop the
+  element. Tags with a space before the slash ("<br />") were unaffected.
+---
+ smlnj-lib/HTML4/html4-parser.sml      | 2 +-
+ smlnj-lib/HTML4/html4-print.sml       | 4 ++--
+ smlnj-lib/HTML4/html4-token-utils.sml | 8 ++++++++
+ 3 files changed, 11 insertions(+), 3 deletions(-)
+
+diff --git a/smlnj-lib/HTML4/html4-parser.sml b/smlnj-lib/HTML4/html4-parser.sml
+index 7e7a36b0..f79779df 100644
+--- a/smlnj-lib/HTML4/html4-parser.sml
++++ b/smlnj-lib/HTML4/html4-parser.sml
+@@ -278,7 +278,7 @@ fun htmlFromParseStream pstrm0 =
+ 	       pstrm7,
+ 	       SOME (H4.HTML{
+ 		   version = theVersion,
+-		   head = [],
++		   head = valOf headDataListOpt,
+ 		   content = content
+ 		 })
+ 	     ) end
+diff --git a/smlnj-lib/HTML4/html4-print.sml b/smlnj-lib/HTML4/html4-print.sml
+index a33468e3..004d4193 100644
+--- a/smlnj-lib/HTML4/html4-print.sml
++++ b/smlnj-lib/HTML4/html4-print.sml
+@@ -90,7 +90,7 @@ structure HTML4Print : sig
+ 	  end
+ 
+     fun prScript (outS, H.SCRIPT(attrs, content)) =  (
+-	  prTag (outS, "STYLE", attrs); prCDATA (outS, content); prEndTag (outS, "STYLE"))
++	  prTag (outS, "SCRIPT", attrs); prCDATA (outS, content); prEndTag (outS, "SCRIPT"))
+ 
+     fun prParam (outS, H.PARAM attrs) = prEmptyTag (outS, "PARAM", attrs)
+ 
+@@ -296,7 +296,7 @@ structure HTML4Print : sig
+ 		prCDATA (outS, txt); newline outS;
+ 		prEndTag (outS, "TITLE"); newline outS)
+ 	    | prHeadContent (H.Head_BASE attrs) = (
+-		prTag (outS, "TITLE", attrs); newline outS)
++		prTag (outS, "BASE", attrs); newline outS)
+ 	    | prHeadContent (H.Head_SCRIPT script) = (
+ 		prScript (outS, script); newline outS)
+ 	    | prHeadContent (H.Head_STYLE(attrs, content)) = (
+diff --git a/smlnj-lib/HTML4/html4-token-utils.sml b/smlnj-lib/HTML4/html4-token-utils.sml
+index 1012b4ee..aa7c6de8 100644
+--- a/smlnj-lib/HTML4/html4-token-utils.sml
++++ b/smlnj-lib/HTML4/html4-token-utils.sml
+@@ -149,6 +149,14 @@ fun extractTag str = let
+ 		  (* end case *))
+ 	      | _ => tagNameChs
+ 	    (* end case *))
++      (* strip a trailing "/" from a tight self-closing tag, e.g. "<br/>" *)
++      val tagNameChs = (
++	    case CharVectorSlice.length tagNameChs
++	     of 0 => tagNameChs
++	      | n => if (CharVectorSlice.sub (tagNameChs, n-1) = #"/")
++		  then CharVectorSlice.subslice (tagNameChs, 0, SOME(n-1))
++		  else tagNameChs
++	    (* end case *))
+       in
+ 	Atom.atom (CharVectorSlice.map Char.toUpper tagNameChs)
+       end
+-- 
+2.55.0
+

@@ -1,0 +1,55 @@
+From 7701a8642a7be26e2eb0ba3d341fb7ded903e335 Mon Sep 17 00:00:00 2001
+From: Skye Soss <skye@soss.website>
+Date: Wed, 26 Aug 2026 11:00:34 -0500
+Subject: [PATCH 02/27] Fix compiler crash on opaque ascription of a mistyped
+ structure
+
+constrStr's opaque-match branch pattern-matched matchStr's result with
+an irrefutable `let val STR{...} = matchedStr`, assuming signature
+matching always succeeds. When the structure body doesn't match its
+ascribed signature, matchStr reports the error and returns ERRORstr
+instead (as other call sites in this file already handle), so the
+Bind exception escaped as an uncaught "unexpected exception (bug?)"
+instead of just the already-reported signature-mismatch error.
+
+Found while investigating GitHub issue #86.
+---
+ compiler/Elaborator/elaborate/elabmod.sml | 22 ++++++++++++++--------
+ 1 file changed, 14 insertions(+), 8 deletions(-)
+
+diff --git a/compiler/Elaborator/elaborate/elabmod.sml b/compiler/Elaborator/elaborate/elabmod.sml
+index 17a878a5..e3b7bcef 100644
+--- a/compiler/Elaborator/elaborate/elabmod.sml
++++ b/compiler/Elaborator/elaborate/elabmod.sml
+@@ -645,14 +645,20 @@ fun constrStr(transp, sign, str, strDec, strExp, evOp, tdepth, entEnv, rpath,
+    in if transp
+       then (A.SEQdec[strDec, matchedDec], matchedStr, matchedExp)
+       else (* instantiate the signature (opaque match) *)
+-	   let val STR {rlzn=matchedRlzn, access, prim, ...} = matchedStr
+-	       val {rlzn=abstractRlzn, ...} =
+-		   INS.instAbstr {sign=sign, entEnv=entEnv, rlzn=matchedRlzn,
+-				  rpath=rpath, region=region, compInfo=compInfo}
+-	       val abstractStr = STR {sign=sign, rlzn=abstractRlzn, access=access, prim=prim}
+-	       val _ = debugmsg "<<< constrStr[transp=false]"
+-            in (A.SEQdec[strDec, matchedDec], abstractStr, matchedExp)
+-	   end
++	   (case matchedStr
++	     of ERRORstr =>
++		  (* signature matching already failed and reported an error;
++		   * don't try to instantiate an abstraction over a bogus
++		   * structure *)
++		  (A.SEQdec[strDec, matchedDec], ERRORstr, matchedExp)
++	      | STR {rlzn=matchedRlzn, access, prim, ...} =>
++		   let val {rlzn=abstractRlzn, ...} =
++			   INS.instAbstr {sign=sign, entEnv=entEnv, rlzn=matchedRlzn,
++					  rpath=rpath, region=region, compInfo=compInfo}
++		       val abstractStr = STR {sign=sign, rlzn=abstractRlzn, access=access, prim=prim}
++		       val _ = debugmsg "<<< constrStr[transp=false]"
++		    in (A.SEQdec[strDec, matchedDec], abstractStr, matchedExp)
++		   end)
+   end (* fun constrStr *)
+ 
+ 
+-- 
+2.55.0
+

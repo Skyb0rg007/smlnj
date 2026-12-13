@@ -1,0 +1,31 @@
+From 451cc23cfcfef546f352bdf646ccc18d1c6a26b1 Mon Sep 17 00:00:00 2001
+From: Skye Soss <skye@soss.website>
+Date: Wed, 26 Aug 2026 18:01:03 -0500
+Subject: [PATCH 18/27] Fix a format string ending right after flags raising
+ Option instead of BadFormat
+
+A format string like a bare "%" (no field type after flags) called
+valOf(SS.first fmtStr) on an empty substring, raising the unrelated
+Option exception instead of the module's documented BadFormat.
+
+Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
+---
+ smlnj-lib/Util/fmt-fields.sml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/smlnj-lib/Util/fmt-fields.sml b/smlnj-lib/Util/fmt-fields.sml
+index 4c546480..2140ebe4 100644
+--- a/smlnj-lib/Util/fmt-fields.sml
++++ b/smlnj-lib/Util/fmt-fields.sml
+@@ -193,7 +193,7 @@ structure FmtFields : sig
+ 		      zero_pad = false, base = false, large = false
+ 		    })
+ 		end
+-	  val (wid, fmtStr) = if (Char.isDigit(valOf(SS.first fmtStr)))
++	  val (wid, fmtStr) = if (case SS.first fmtStr of SOME c => Char.isDigit c | NONE => raise BadFormat)
+ 		then let
+ 		  val (n, fmtStr) = valOf (decToInt SS.getc fmtStr)
+ 		  in (Wid n, fmtStr) end
+-- 
+2.55.0
+

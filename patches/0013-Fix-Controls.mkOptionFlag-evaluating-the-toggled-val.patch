@@ -1,0 +1,35 @@
+From 4a6d5146eef9644f21a688ffe14971fef05188a2 Mon Sep 17 00:00:00 2001
+From: Skye Soss <skye@soss.website>
+Date: Wed, 26 Aug 2026 18:00:44 -0500
+Subject: [PATCH 13/27] Fix Controls.mkOptionFlag evaluating the toggled value
+ eagerly
+
+desc = GetOpt.NoArg(set (SOME(not (get ())))) called `get()` and computed
+the toggled value immediately at descriptor-construction time, baking a
+fixed value into the returned thunk instead of reading the control's
+current value each time the flag is actually encountered on the command
+line -- so if the control's value changed between descriptor construction
+and option parsing (or the flag appeared more than once), it kept
+(re-)assigning the same stale toggled value instead of actually toggling.
+
+Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
+---
+ smlnj-lib/Controls/controls.sml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/smlnj-lib/Controls/controls.sml b/smlnj-lib/Controls/controls.sml
+index b7b0564e..3b86701a 100644
+--- a/smlnj-lib/Controls/controls.sml
++++ b/smlnj-lib/Controls/controls.sml
+@@ -63,7 +63,7 @@ structure Controls : CONTROLS =
+     fun mkOptionFlag {ctl=Ctl{get, set, help, ...}, short, long} = {
+ 	    short = short,
+ 	    long = (case long of NONE => [] | SOME opt => [opt]),
+-	    desc = GetOpt.NoArg(set (SOME(not (get ())))),
++	    desc = GetOpt.NoArg(fn () => set (SOME(not (get ()))) ()),
+ 	    help = help
+ 	  }
+ 
+-- 
+2.55.0
+
